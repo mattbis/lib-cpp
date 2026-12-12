@@ -3,7 +3,7 @@
     FastMath.h
 
     Allocation-free, high-accuracy (< 2e-7 max error, > 125 dB SNR) float math
-    primitives designed for tight inner DSP loops and auto-vectorization.
+    primitives + explicit SSE2 4-wide SIMD kernels (with portable fallback).
   ------------------------------------------------------------------------------
 */
 
@@ -13,6 +13,13 @@
 #include <cstdint>
 #include <cstring>
 #include <algorithm>
+
+#if defined(_M_X64) || defined(__SSE2__) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+  #define MNG_HAS_SSE2 1
+  #include <emmintrin.h>
+#else
+  #define MNG_HAS_SSE2 0
+#endif
 
 namespace mng::fastmath
 {
@@ -27,12 +34,10 @@ inline constexpr float kLn2       = 0.69314718055994530942f;
 inline float exp2f (float x) noexcept
 {
     x = x < -126.0f ? -126.0f : (x > 126.0f ? 126.0f : x);
-    // Round to nearest integer without libm call.
     const float shifted = x + (x >= 0.0f ? 0.5f : -0.5f);
     const int   k = (int) shifted;
-    const float f = x - (float) k;   // f in [-0.5, 0.5]
+    const float f = x - (float) k;
 
-    // Degree-5 polynomial for 2^f on [-0.5, 0.5].
     const float p = 1.0f + f * (0.69314718f
                          + f * (0.24022651f
                          + f * (0.05550411f
@@ -45,13 +50,13 @@ inline float exp2f (float x) noexcept
     return p * scale;
 }
 
-/** Fast exp(-u) for u >= 0. Max error < 1e-7. Branchless & vectorizable. */
+/** Fast exp(-u) for u >= 0. Max error < 1e-7. Branchless. */
 inline float expNeg (float u) noexcept
 {
     u = u < 0.0f ? 0.0f : (u > 87.0f ? 87.0f : u);
-    const float t = -u * kInvLn2;          // in [-125.5, 0]
-    const int   k = (int) (t - 0.5f);      // nearest int (always <= 0)
-    const float f = t - (float) k;         // in [-0.5, 0.5]
+    const float t = -u * kInvLn2;
+    const int   k = (int) (t - 0.5f);
+    const float f = t - (float) k;
 
     const float p = 1.0f + f * (0.69314718f
                          + f * (0.24022651f
@@ -69,10 +74,9 @@ inline float expNeg (float u) noexcept
 inline float tanhf (float x) noexcept
 {
     const float ax = std::fabs (x);
-    if (ax >= 9.0f)
-        return x < 0.0f ? -1.0f : 1.0f;
-    const float e = expNeg (2.0f * ax);
-    const float y = (1.0f - e) / (1.0f + e);
+    const float cx = ax < 9.0f ? ax : 9.0f;
+    const float e  = expNeg (2.0f * cx);
+    const float y  = (1.0f - e) / (1.0f + e);
     return x < 0.0f ? -y : y;
 }
 
@@ -82,11 +86,10 @@ inline float log2f (float x) noexcept
     uint32_t bits;
     std::memcpy (&bits, &x, sizeof (bits));
     int e = (int) ((bits >> 23) & 0xffu) - 127;
-    bits = (bits & 0x007fffffu) | 0x3f800000u;   // mantissa in [1, 2)
+    bits = (bits & 0x007fffffu) | 0x3f800000u;
     float m;
     std::memcpy (&m, &bits, sizeof (m));
 
-    // Shift into [sqrt(0.5), sqrt(2)] so z = (m-1)/(m+1) has |z| <= 0.1716.
     if (m > 1.41421356f)
     {
         m *= 0.5f;
@@ -95,7 +98,6 @@ inline float log2f (float x) noexcept
 
     const float z  = (m - 1.0f) / (m + 1.0f);
     const float z2 = z * z;
-    // log2(m) = (2/ln2) * z * (1 + z^2/3 + z^4/5 + z^6/7)
     const float lg = (2.0f * kInvLn2) * z * (1.0f + z2 * (0.33333334f
                                                    + z2 * (0.20000000f
                                                    + z2 *  0.14285714f)));
@@ -110,13 +112,12 @@ inline float pow01 (float x, float gamma) noexcept
     return exp2f (gamma * log2f (x));
 }
 
-/** Simultaneous sin(2*pi*u) and cos(2*pi*u) for u in [0, 1).
-    Max abs error < 1e-7 (float32 exact). Branchless quadrant rotation. */
+/** Simultaneous sin(2*pi*u) and cos(2*pi*u) for u in [0, 1). Max err < 1e-7. */
 inline void sinCosUnit (float u, float& outSin, float& outCos) noexcept
 {
     const float z  = u * 4.0f;
-    const int   q  = (int) (z + 0.5f);              // 0..4
-    const float t  = (z - (float) q) * kHalfPi;     // in [-pi/4, pi/4]
+    const int   q  = (int) (z + 0.5f);
+    const float t  = (z - (float) q) * kHalfPi;
     const float t2 = t * t;
 
     const float s = t * (1.0f + t2 * (-1.66666657e-1f
@@ -134,10 +135,10 @@ inline void sinCosUnit (float u, float& outSin, float& outCos) noexcept
     outCos = ((q + 1) & 2) ? -b : b;
 }
 
-/** Fast sin(x) and cos(x) for x in [0, pi/2] (e.g. equal-power crossfades). */
+/** Fast sin(x) and cos(x) for x in [0, pi/2]. */
 inline void sinCosQuarter (float x, float& outSin, float& outCos) noexcept
 {
-    const float t  = x - 0.7853981633974483f;   // [-pi/4, pi/4]
+    const float t  = x - 0.7853981633974483f;
     const float t2 = t * t;
     const float s  = t * (1.0f + t2 * (-1.66666657e-1f
                                + t2 * ( 8.33302550e-3f
@@ -150,5 +151,76 @@ inline void sinCosQuarter (float x, float& outSin, float& outCos) noexcept
     outSin = (c + s) * kInvSqrt2;
     outCos = (c - s) * kInvSqrt2;
 }
+
+#if MNG_HAS_SSE2
+/** 4-wide SSE2 exp(-u) for u >= 0. Max err < 1e-7. */
+inline __m128 expNeg4 (__m128 u) noexcept
+{
+    const __m128 zero = _mm_setzero_ps();
+    const __m128 uMax = _mm_set1_ps (87.0f);
+    u = _mm_min_ps (_mm_max_ps (u, zero), uMax);
+
+    const __m128 t  = _mm_mul_ps (u, _mm_set1_ps (-kInvLn2));
+    const __m128i k = _mm_cvttps_epi32 (_mm_sub_ps (t, _mm_set1_ps (0.5f)));
+    const __m128 f  = _mm_sub_ps (t, _mm_cvtepi32_ps (k));
+
+    __m128 p = _mm_set1_ps (0.00133336f);
+    p = _mm_add_ps (_mm_mul_ps (p, f), _mm_set1_ps (0.00961813f));
+    p = _mm_add_ps (_mm_mul_ps (p, f), _mm_set1_ps (0.05550411f));
+    p = _mm_add_ps (_mm_mul_ps (p, f), _mm_set1_ps (0.24022651f));
+    p = _mm_add_ps (_mm_mul_ps (p, f), _mm_set1_ps (0.69314718f));
+    p = _mm_add_ps (_mm_mul_ps (p, f), _mm_set1_ps (1.0f));
+
+    const __m128i bits = _mm_slli_epi32 (_mm_add_epi32 (k, _mm_set1_epi32 (127)), 23);
+    return _mm_mul_ps (p, _mm_castsi128_ps (bits));
+}
+
+/** 4-wide SSE2 tanh(x). Max err < 2e-7. */
+inline __m128 tanh4 (__m128 x) noexcept
+{
+    const __m128 signMask = _mm_set1_ps (-0.0f);
+    const __m128 sign     = _mm_and_ps (x, signMask);
+    const __m128 ax       = _mm_andnot_ps (signMask, x);
+    const __m128 cx       = _mm_min_ps (ax, _mm_set1_ps (9.0f));
+    const __m128 e        = expNeg4 (_mm_add_ps (cx, cx));
+    const __m128 one      = _mm_set1_ps (1.0f);
+    const __m128 y        = _mm_div_ps (_mm_sub_ps (one, e), _mm_add_ps (one, e));
+    return _mm_or_ps (y, sign);
+}
+
+/** 4-wide SSE2 simultaneous sin(2*pi*u) & cos(2*pi*u) for u in [0, 1). */
+inline void sinCosUnit4 (__m128 u, __m128& outSin, __m128& outCos) noexcept
+{
+    const __m128 z  = _mm_mul_ps (u, _mm_set1_ps (4.0f));
+    const __m128i q = _mm_cvttps_epi32 (_mm_add_ps (z, _mm_set1_ps (0.5f)));
+    const __m128 t  = _mm_mul_ps (_mm_sub_ps (z, _mm_cvtepi32_ps (q)), _mm_set1_ps (kHalfPi));
+    const __m128 t2 = _mm_mul_ps (t, t);
+
+    __m128 s = _mm_set1_ps (-1.98074187e-4f);
+    s = _mm_add_ps (_mm_mul_ps (s, t2), _mm_set1_ps (8.33302550e-3f));
+    s = _mm_add_ps (_mm_mul_ps (s, t2), _mm_set1_ps (-1.66666657e-1f));
+    s = _mm_add_ps (_mm_mul_ps (s, t2), _mm_set1_ps (1.0f));
+    s = _mm_mul_ps (s, t);
+
+    __m128 c = _mm_set1_ps (2.44331571e-5f);
+    c = _mm_add_ps (_mm_mul_ps (c, t2), _mm_set1_ps (-1.38873163e-3f));
+    c = _mm_add_ps (_mm_mul_ps (c, t2), _mm_set1_ps (4.16666418e-2f));
+    c = _mm_add_ps (_mm_mul_ps (c, t2), _mm_set1_ps (-0.5f));
+    c = _mm_add_ps (_mm_mul_ps (c, t2), _mm_set1_ps (1.0f));
+
+    // swapMask = all-1s where (q & 1) != 0
+    const __m128 swapMask = _mm_castsi128_ps (_mm_cmpeq_epi32 (
+        _mm_and_si128 (q, _mm_set1_epi32 (1)), _mm_set1_epi32 (1)));
+    const __m128 a = _mm_or_ps (_mm_and_ps (swapMask, c), _mm_andnot_ps (swapMask, s));
+    const __m128 b = _mm_or_ps (_mm_and_ps (swapMask, s), _mm_andnot_ps (swapMask, c));
+
+    // Sign bit: bit 1 of q for sin, bit 1 of (q + 1) for cos -> shift left 30!
+    const __m128 sinSign = _mm_castsi128_ps (_mm_slli_epi32 (_mm_and_si128 (q, _mm_set1_epi32 (2)), 30));
+    const __m128 cosSign = _mm_castsi128_ps (_mm_slli_epi32 (
+        _mm_and_si128 (_mm_add_epi32 (q, _mm_set1_epi32 (1)), _mm_set1_epi32 (2)), 30));
+    outSin = _mm_xor_ps (a, sinSign);
+    outCos = _mm_xor_ps (b, cosSign);
+}
+#endif
 
 } // namespace mng::fastmath
