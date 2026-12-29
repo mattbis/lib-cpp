@@ -1,6 +1,6 @@
 /*
   ------------------------------------------------------------------------------
-    FastRealFft.h
+    dsp/fast_real_fft.h
 
     High-performance 2048-point real FFT / iFFT built on a pure Stockham
     auto-sort Radix-4 1024-point complex FFT (1024 = 4^5, 5 stages, zero
@@ -14,7 +14,7 @@
 
 #pragma once
 
-#include "FastMath.h"
+#include "../math/fast_math.h"
 #include <cmath>
 #include <cstring>
 

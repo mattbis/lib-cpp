@@ -1,6 +1,6 @@
 /*
   ------------------------------------------------------------------------------
-    FastMath.h
+    math/fast_math.h
 
     Allocation-free, high-accuracy (< 2e-7 max error, > 125 dB SNR) float math
     primitives + explicit SSE2 4-wide SIMD kernels (with portable fallback).
