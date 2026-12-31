@@ -26,6 +26,7 @@ Or add `src-cpp.dev/lib` directly to your compiler include paths (`-std=c++17`).
 - [`dsp/dynamics.h`](src-cpp.dev/lib/dsp/dynamics.h) — Peak & RMS followers, soft-knee dB gain computer, stereo-linked compressor.
 - [`dsp/envelopes.h`](src-cpp.dev/lib/dsp/envelopes.h) — RC-curved ADSR envelope generator with legato support.
 - [`dsp/fast_real_fft.h`](src-cpp.dev/lib/dsp/fast_real_fft.h) — 2048-point real FFT/iFFT (Stockham Radix-4, SSE2 + scalar fallback).
+- [`dsp/fdn.h`](src-cpp.dev/lib/dsp/fdn.h) — Orthonormal Householder mix ($O(N)$), 4×4/8×8 Hadamard butterflies, and `HouseholderFdn` reverb tank.
 - [`dsp/filters_svf.h`](src-cpp.dev/lib/dsp/filters_svf.h) — Cytomic TPT SVF (mono/stereo), DC blocker, 1-pole LP/HP, 1st-order Thiran allpass.
 - [`dsp/noise_prng.h`](src-cpp.dev/lib/dsp/noise_prng.h) — Deterministic hash, LCG, Xorshift32, Paul Kellet pink noise.
 - [`dsp/oscillators.h`](src-cpp.dev/lib/dsp/oscillators.h) — PolyBLEP oscillators, damped complex-phasor modal resonators, 64-bit phase accumulators.
