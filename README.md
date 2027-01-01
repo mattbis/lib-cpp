@@ -23,7 +23,7 @@ Or add `src-cpp.dev/lib` directly to your compiler include paths (`-std=c++17`).
 
 ### `dsp/`
 - [`dsp/delay.h`](src-cpp.dev/lib/dsp/delay.h) — Power-of-2 mono/stereo delay lines, Schroeder allpass diffuser, damped feedback comb.
-- [`dsp/dither.h`](src-cpp.dev/lib/dsp/dither.h) — Floating-point (`float`/`double`) dithering (RPDF, TPDF, HP-TPDF, Gaussian) and error-feedback noise shaping (1st/2nd-order, 3rd/5th-order F-weighted).
+- [`dsp/dither.h`](src-cpp.dev/lib/dsp/dither.h) — Floating-point (`float`/`double`) dithering (RPDF, TPDF, HP/HP2-TPDF, Gaussian, Pink, GoldenWeyl, Velvet, Chaotic, LFSR-15), error-feedback noise shaping (1st/2nd-order, F-weighted 3rd/5th, SubNyquist, Fs/4-notch), and fast bit-extracted IEEE-754 mantissa dithers.
 - [`dsp/dynamics.h`](src-cpp.dev/lib/dsp/dynamics.h) — Peak & RMS followers, soft-knee dB gain computer, stereo-linked compressor.
 - [`dsp/envelopes.h`](src-cpp.dev/lib/dsp/envelopes.h) — RC-curved ADSR envelope generator with legato support.
 - [`dsp/fast_real_fft.h`](src-cpp.dev/lib/dsp/fast_real_fft.h) — 2048-point real FFT/iFFT (Stockham Radix-4, SSE2 + scalar fallback).
